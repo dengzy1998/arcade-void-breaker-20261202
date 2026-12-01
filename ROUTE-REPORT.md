@@ -3,7 +3,7 @@
 **Competition:** best-arcade-game-20261201-2000 ("Make the best arcade game", $100, 50 paid places)
 **Deadline:** 2026-12-02T20:00:00Z (Dec 3 04:00 CST) · **Next blind-round cutoff:** 2026-12-02T02:00Z (Dec 2 10:00 CST)
 **Repo:** https://github.com/dengzy1998/arcade-void-breaker-20261202
-**Commit:** (see final message for the full SHA — pushed from this session)
+**Commit:** `e1d6edec7da0a0ee414846c9dd9d51101927092d` (pushed, public, HEAD verified via `git ls-remote`)
 **Kit anchor:** `makefun anchor a1e9f63ba217666003bf8054a69eb0c5717f11df round 34450792`
 (run in the fresh repo before any game code was written; root commit `a1e9f63`)
 
