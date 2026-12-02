@@ -4,6 +4,7 @@
 // CORNER, wave number visible, game over shows the FINAL SCORE.
 
 import { PALETTE, TUNING } from './config.js';
+import { RELICS } from './relics.js';
 
 // Small ship glyph used for the lives counter.
 function drawLifeGlyph(ctx, x, y, scale) {
@@ -44,6 +45,34 @@ export function drawHud(ctx, state) {
     ctx.fillText(`${state.streak} STREAK — 5 kills to raise COMBO`, w / 2, pad + 58);
   }
 
+  // --- risk-reward readout: the x3 close-kill count and the graze count ---
+  ctx.fillStyle = '#ff9a1f';
+  ctx.font = 'bold 13px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`GRAZE x3 CLOSE KILLS: ${state.closeKills}   ·   GRAZE: ${state.grazeCount}`, w / 2, pad + 78);
+
+  // --- RELICS row: every collected relic, named, always on screen ---
+  ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
+  if (state.relics.length > 0) {
+    const parts = state.relics.map((id) => RELICS[id]);
+    // Measure once so the row stays centred whatever was collected.
+    let rowW = ctx.measureText('RELICS:  ').width;
+    for (const r of parts) rowW += ctx.measureText(`${r.icon} ${r.name}   `).width;
+    let rx = w / 2 - rowW / 2;
+    ctx.textAlign = 'left';
+    ctx.fillStyle = PALETTE.dimText;
+    ctx.fillText('RELICS:', rx, pad + 100);
+    rx += ctx.measureText('RELICS:  ').width;
+    for (const r of parts) {
+      ctx.fillStyle = r.color;
+      ctx.fillText(`${r.icon} ${r.name}`, rx, pad + 100);
+      rx += ctx.measureText(`${r.icon} ${r.name}   `).width;
+    }
+    ctx.textAlign = 'center';
+  } else {
+    ctx.fillStyle = PALETTE.dimText;
+    ctx.fillText('RELICS: —  SPLITTERS & THE VOID MAW DROP THEM  —', w / 2, pad + 100);
+  }
+
   // --- top left: WAVE number + hostiles remaining ---
   ctx.textAlign = 'left';
   ctx.fillStyle = PALETTE.dimText;
@@ -73,16 +102,42 @@ export function drawHud(ctx, state) {
   ctx.fillStyle = PALETTE.dimText;
   ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(`CREDIT ${String(Math.max(0, state.credits)).padStart(2, '0')}`, w - pad, pad + 56);
+  if (state.shieldCharges > 0) {
+    ctx.fillStyle = '#5ad7ff';
+    ctx.font = 'bold 12px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`AEGIS SHIELD x${state.shieldCharges}`, w - pad, pad + 76);
+  }
 
   // --- bottom left: close-call hint (the risk-reward rule, always visible) ---
   ctx.textAlign = 'left';
   ctx.fillStyle = 'rgba(143, 168, 200, 0.75)';
   ctx.font = '600 12px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('CLOSE KILLS PAY x3 — DIVE IN FOR THE BIG SCORE', pad, h - pad);
+  ctx.fillText('CLOSE KILLS PAY x3 — DIVE IN · SPLITTERS DROP RELICS', pad, h - pad);
 
   // --- bottom right: sound state ---
   ctx.textAlign = 'right';
   ctx.fillText(state.sfx.isMuted() ? 'SOUND OFF  [M]' : 'SOUND ON  [M]  ·  PAUSE [P]', w - pad, h - pad);
+
+  // --- relic pickup announcement: the NAME, big, right under the HUD ---
+  if (state.relicPopup && state.relicPopup.timer > 0) {
+    const a = Math.min(1, state.relicPopup.timer / 0.4);
+    ctx.save();
+    ctx.globalAlpha = a;
+    ctx.textAlign = 'center';
+    ctx.fillStyle = 'rgba(4, 4, 12, 0.72)';
+    const pw = 460;
+    ctx.fillRect(w / 2 - pw / 2, pad + 116, pw, 56);
+    ctx.strokeStyle = state.relicPopup.color;
+    ctx.lineWidth = 2;
+    ctx.strokeRect(w / 2 - pw / 2, pad + 116, pw, 56);
+    ctx.fillStyle = state.relicPopup.color;
+    ctx.font = 'bold 24px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(`✦ ${state.relicPopup.name} ✦`, w / 2, pad + 142);
+    ctx.fillStyle = PALETTE.text;
+    ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+    ctx.fillText(state.relicPopup.blurb, w / 2, pad + 162);
+    ctx.restore();
+  }
 
   // --- centre wave banner ---
   if (state.bannerTimer > 0 && state.banner) {
@@ -127,6 +182,9 @@ export function drawTitle(ctx, state) {
   ctx.fillStyle = PALETTE.dimText;
   ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
   ctx.fillText('AN ARENA SHOOTER · THE VOID SENDS EVERYTHING IT HAS', cx, h * 0.30 + 96);
+  ctx.fillStyle = PALETTE.gold;
+  ctx.font = 'bold 15px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('6 ENEMY KINDS  ·  8 RELICS  ·  BOSS EVERY 5 WAVES  ·  CLOSE KILLS x3  ·  COMBO x5', cx, h * 0.30 + 122);
 
   // How to play — one rule learned in ten seconds.
   ctx.fillStyle = PALETTE.text;
@@ -139,16 +197,20 @@ export function drawTitle(ctx, state) {
   ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
   ctx.fillText('CHAIN KILLS TO RAISE YOUR COMBO TO x5  ·  A VOID MAW HUNTS YOU EVERY 5TH WAVE', cx, h * 0.52 + 54);
   ctx.fillText('3 SHIPS · 3 CREDITS · P PAUSES · M MUTES', cx, h * 0.52 + 78);
+  ctx.fillStyle = '#39ff88';
+  ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText('GRAB RELICS: RAPID COILS · VOID LANCE · CHAIN AMP · AEGIS PLATE', cx, h * 0.52 + 102);
+  ctx.fillText('MAGNET CORE · SPLIT ROUNDS · OVERDRIVE · NOVA SHELL', cx, h * 0.52 + 122);
 
   // Blinking insert-coin prompt.
   if (Math.floor(state.time * 1.6) % 2 === 0) {
     ctx.fillStyle = PALETTE.text;
     ctx.font = 'bold 22px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('— CLICK OR PRESS ENTER TO LAUNCH —', cx, h * 0.68);
+    ctx.fillText('— CLICK OR PRESS ENTER TO LAUNCH —', cx, h * 0.73);
   }
   ctx.fillStyle = PALETTE.dimText;
   ctx.font = '600 13px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('HI-SCORE 000000  ·  INSERT COIN', cx, h * 0.68 + 30);
+  ctx.fillText('HI-SCORE 000000  ·  INSERT COIN', cx, h * 0.73 + 30);
 
   // Enemy roster strip so the threats read before wave 1.
   const roster = [
@@ -164,10 +226,10 @@ export function drawTitle(ctx, state) {
     const x = cx - totalWidth / 2 + (i + 0.5) * (totalWidth / roster.length);
     ctx.fillStyle = color;
     ctx.font = 'bold 18px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(glyph, x, h * 0.80);
+    ctx.fillText(glyph, x, h * 0.85);
     ctx.fillStyle = PALETTE.dimText;
     ctx.font = '600 11px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText(label, x, h * 0.80 + 18);
+    ctx.fillText(label, x, h * 0.85 + 18);
   });
 }
 
@@ -194,18 +256,30 @@ export function drawGameOver(ctx, state) {
   ctx.font = '600 17px "Segoe UI", system-ui, sans-serif';
   ctx.fillText(`REACHED WAVE ${state.wave}  ·  ${state.kills} KILLS  ·  BEST COMBO x${state.bestMultiplier}`, cx, h * 0.30 + 138);
 
+  ctx.fillStyle = '#ff9a1f';
+  ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
+  ctx.fillText(`GRAZE x3 CLOSE KILLS: ${state.closeKills}  ·  GRAZE: ${state.grazeCount}`, cx, h * 0.30 + 164);
+
+  // Relics collected this run, named — the build's second system, on the record.
+  ctx.fillStyle = state.relics.length > 0 ? '#39ff88' : PALETTE.dimText;
+  ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
+  const relicLine = state.relics.length > 0
+    ? `RELICS COLLECTED (${state.relics.length}/8): ` + state.relics.map((id) => RELICS[id].name).join(' · ')
+    : 'RELICS COLLECTED (0/8): NONE — SPLITTERS & THE VOID MAW DROP THEM';
+  ctx.fillText(relicLine, cx, h * 0.30 + 190);
+
   ctx.fillStyle = '#ff8ba0';
   ctx.font = '600 15px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText(`FINAL BLOW — ${state.deathReason.toUpperCase()}`, cx, h * 0.30 + 166);
+  ctx.fillText(`FINAL BLOW — ${state.deathReason.toUpperCase()}`, cx, h * 0.30 + 218);
 
   ctx.fillStyle = PALETTE.dimText;
   ctx.font = '600 14px "Segoe UI", system-ui, sans-serif';
-  ctx.fillText('CLOSE KILLS PAY x3 — NEXT RUN, DIVE CLOSER', cx, h * 0.30 + 196);
+  ctx.fillText('CLOSE KILLS PAY x3 — NEXT RUN, DIVE CLOSER', cx, h * 0.30 + 246);
 
   if (Math.floor(state.time * 1.6) % 2 === 0) {
     ctx.fillStyle = PALETTE.text;
     ctx.font = 'bold 22px "Segoe UI", system-ui, sans-serif';
-    ctx.fillText('PRESS R OR CLICK — INSTANT RESTART', cx, h * 0.30 + 246);
+    ctx.fillText('PRESS R OR CLICK — INSTANT RESTART', cx, h * 0.30 + 294);
   }
   ctx.restore();
 }

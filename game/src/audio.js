@@ -75,6 +75,7 @@ export function createSoundFX() {
     closeCall() { tone(1180, 1760, 0.1, 'sine', 0.09); },
     waveClear() { tone(523, 523, 0.12, 'triangle', 0.1); setTimeout(() => tone(784, 784, 0.18, 'triangle', 0.1), 110); },
     bossAlarm() { tone(196, 196, 0.22, 'sawtooth', 0.12); setTimeout(() => tone(196, 196, 0.22, 'sawtooth', 0.12), 240); },
+    relic() { tone(660, 990, 0.09, 'triangle', 0.1); setTimeout(() => tone(990, 1320, 0.14, 'triangle', 0.1), 90); },
     gameOver() { tone(392, 392, 0.25, 'triangle', 0.1); setTimeout(() => tone(311, 311, 0.3, 'triangle', 0.1), 240); setTimeout(() => tone(233, 180, 0.5, 'triangle', 0.1), 520); },
     toggleMute() {
       muted = !muted;

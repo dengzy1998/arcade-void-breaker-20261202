@@ -7,13 +7,17 @@
 import { TUNING, ENEMY_POINTS, DEATH_REASONS } from './config.js';
 import { spawnExplosion, spawnFloatingText } from './particles.js';
 import { makeEnemy } from './enemies.js';
+import {
+  effectiveBulletDamage, effectiveCloseRange, effectiveScoreMultiplier,
+  effectiveComboWindow, rollRelicDrop, spawnRelicPickup, RELICS,
+} from './relics.js';
 
 function awardKill(state, enemy, points, label) {
   state.score += points;
   state.kills += 1;
   state.waveKills += 1;
   state.streak += 1;
-  state.streakTimer = TUNING.comboWindow;
+  state.streakTimer = effectiveComboWindow(state);
   state.multiplier = Math.min(
     TUNING.maxMultiplier,
     1 + Math.floor(state.streak / TUNING.streakPerMultiplier),
@@ -29,11 +33,12 @@ export function killEnemy(state, enemy, index, opts) {
   const dx = enemy.x - state.player.x;
   const dy = enemy.y - state.player.y;
   const dist = Math.hypot(dx, dy);
-  const close = dist < TUNING.closeRange;
+  const close = dist < effectiveCloseRange(state);
   const base = ENEMY_POINTS[enemy.kind] || 100;
   const closeBonus = close ? TUNING.closeMultiplier : 1;
-  const points = base * closeBonus * state.multiplier;
+  const points = Math.round(base * closeBonus * state.multiplier * effectiveScoreMultiplier(state));
   const label = close ? 'CLOSE CALL x3!' : null;
+  if (close) state.closeKills += 1; // the risk-reward counter the HUD reads
 
   spawnExplosion(state.particles, enemy.x, enemy.y, enemy.color, enemy.kind === 'boss' ? 60 : 16, enemy.kind === 'boss' ? 320 : 220);
   if (!silent) {
@@ -41,6 +46,15 @@ export function killEnemy(state, enemy, index, opts) {
     if (close) state.sfx.closeCall();
   }
   awardKill(state, enemy, points, label);
+
+  // Relic drops: Splitters farm them, the VOID MAW always pays out twice.
+  const drop = rollRelicDrop(enemy.kind, Math.random);
+  if (drop) spawnRelicPickup(state, enemy.x, enemy.y, drop);
+  if (enemy.kind === 'boss') {
+    // The boss always drops a second relic beside the rolled one.
+    const ids = Object.keys(RELICS);
+    spawnRelicPickup(state, enemy.x + 46, enemy.y + 20, ids[Math.floor(Math.random() * ids.length)]);
+  }
 
   // Splitters burst into two mites — the one multi-stage enemy in the game.
   if (enemy.kind === 'splitter') {
@@ -73,7 +87,7 @@ export function resolveCollisions(state) {
       const e = state.enemies[ei];
       const rr = e.r + b.r;
       if ((e.x - b.x) * (e.x - b.x) + (e.y - b.y) * (e.y - b.y) < rr * rr) {
-        e.hp -= 1;
+        e.hp -= effectiveBulletDamage(state); // VOID LANCE rounds hit for 2
         e.flash = 0.09;
         spawnExplosion(state.particles, b.x, b.y, '#aefcff', 3, 120);
         if (e.hp <= 0) killEnemy(state, e, ei, {});
@@ -113,10 +127,19 @@ export function resolveCollisions(state) {
   return outcome;
 }
 
-// One hit costs one life. Returns 'dead' (life lost) — the caller decides
-// whether that ends the run (lives hit 0) or respawns the ship.
+// One hit costs one life — unless an AEGIS PLATE shield charge absorbs it.
+// Returns 'dead' (life lost) — the caller decides whether that ends the run
+// (lives hit 0) or respawns the ship. Returns 'blocked' when the shield ate it.
 export function damagePlayer(state, causeKind) {
   const p = state.player;
+  if (state.shieldCharges > 0) {
+    state.shieldCharges -= 1;
+    state.shake = Math.max(state.shake, 8);
+    p.invuln = Math.max(p.invuln, 1.0); // brief shield shimmer, no chain-hits
+    spawnFloatingText(state.particles, p.x, p.y - 34, 'AEGIS BLOCKED!', '#5ad7ff', 18);
+    state.sfx.closeCall();
+    return 'blocked';
+  }
   state.lives -= 1;
   state.streak = 0;
   state.multiplier = 1;

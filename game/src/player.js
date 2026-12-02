@@ -3,6 +3,7 @@
 
 import { TAU, TUNING, PALETTE, clamp, angleTo } from './config.js';
 import { spawnThrust } from './particles.js';
+import { effectiveFireInterval, effectiveBulletSpeed, extraProjectiles } from './relics.js';
 
 export function createPlayer(w, h) {
   return {
@@ -76,18 +77,25 @@ export function updatePlayer(state, dt) {
   if (player.invuln > 0) player.invuln -= dt;
 
   // Fire while the mouse button or Space is held (or demo auto-fire).
+  // Relics change the shot for real: RAPID COILS shortens the interval,
+  // OVERDRIVE speeds the rounds, SPLIT ROUNDS adds a twin projectile.
   player.fireCooldown -= dt;
   const wantFire = input.mouseDown || input.keys.has('Space') || state.demoAutoAim;
   if (wantFire && player.fireCooldown <= 0) {
-    player.fireCooldown = TUNING.fireInterval;
-    state.bullets.push({
-      x: player.x + Math.cos(player.angle) * (player.r + 6),
-      y: player.y + Math.sin(player.angle) * (player.r + 6),
-      vx: Math.cos(player.angle) * TUNING.bulletSpeed + player.vx * 0.35,
-      vy: Math.sin(player.angle) * TUNING.bulletSpeed + player.vy * 0.35,
-      r: TUNING.bulletRadius,
-      life: TUNING.bulletLife,
-    });
+    player.fireCooldown = effectiveFireInterval(state);
+    const speed = effectiveBulletSpeed(state);
+    const shots = [0, -0.09, 0.09].slice(0, 1 + extraProjectiles(state));
+    for (const off of shots) {
+      const a = player.angle + off;
+      state.bullets.push({
+        x: player.x + Math.cos(a) * (player.r + 6),
+        y: player.y + Math.sin(a) * (player.r + 6),
+        vx: Math.cos(a) * speed + player.vx * 0.35,
+        vy: Math.sin(a) * speed + player.vy * 0.35,
+        r: TUNING.bulletRadius,
+        life: TUNING.bulletLife,
+      });
+    }
     state.sfx.shoot();
   }
 }
